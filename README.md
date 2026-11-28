@@ -1,6 +1,6 @@
 # pick-worker
 
-A Claude Code skill that chooses the worker for every delegated task: which model does it, and on which subscription. Owner order of 2026-11-13: each task gets a short difficulty score from 1 to 100, then the worker that fits the difficulty, on the side (Claude or Codex) that has used less of its week, so both subscriptions fill at about the same pace.
+A Claude Code skill that chooses the worker for every delegated task: which model does it, and on which subscription. Owner order of 2026-11-13: each task gets a short difficulty score from 1 to 100, then the worker that fits the difficulty. Owner order of 2026-11-28: Codex first, until 3 % of its week is left; Claude subagents only after that.
 
 This repo is the source of the skill. The installed copy lives in `~/.claude/skills/pick-worker/`.
 
@@ -10,7 +10,7 @@ The orchestrator loads the skill before each subagent launch (an Agent call, a W
 
 ```
 ~/.claude/skills/pick-worker/scripts/pick-worker 62
-codex gpt-6.1-sol effort=xhigh | score 62 hard | claude week 74 %, codex week 12 %: codex is behind
+codex gpt-6.1-sol effort=xhigh supervisor=opus | score 62 hard | claude week 74 %, codex week 12 %: codex first, below 97 %
 ```
 
 | Score | Tier | Codex side | Claude side |
@@ -21,9 +21,9 @@ codex gpt-6.1-sol effort=xhigh | score 62 hard | claude week 74 %, codex week 12
 | 61 to 80 | hard | `gpt-6.1-sol` | Opus 5.5 |
 | 81 to 100 | hardest | `gpt-6-astra` | Fable 5.2 while the Fable share is below 80 %, else Opus 5.5 |
 
-- The side with the lower weekly percentage gets the task; a tie goes to Claude.
+- Codex goes first: it gets every task while its week is below 97 % (3 % left), whatever Claude's week shows. The stop is `CODEX_STOP` in `scripts/pick-worker`.
 - `--claude-only "<reason>"` keeps a task on Claude: landing on `main`, merges into `main`, branch or tag deletion, history rewrites, releases; secrets and live systems; browser and simulator gates; tasks that need MCP tools. Commits and pushes of the task's working branch are done by Codex and are no reason for it.
-- Codex is skipped when its usage is unknown (no `codex` binary, no Codex account in Altseat, numbers still older than 30 minutes after one refresh, a login the refresh reports as not usable) or at 95 % of its week or more. Claude at 95 % or more sends the task to Codex.
+- Codex is skipped when its usage is unknown (no `codex` binary, no Codex account in Altseat, numbers still older than 30 minutes after one refresh, a login the refresh reports as not usable) or at 97 % of its week or more. Those are the only cases where a task without `--claude-only` goes to Claude.
 - Codex effort is always `xhigh`. A Codex pick names its supervisor, who runs Codex through `codex-run` and verifies the result by the contract `~/.claude/agents/codex-operator.md`: `supervisor=main` (easy tier) is the main session itself, `supervisor=sonnet` (standard) a `codex-operator` on Sonnet 5.5, `supervisor=opus` (hard, hardest) a `codex-operator` on Opus 5.5. Codex commits and pushes the task's branch itself; the supervisor checks the commits and lands nothing without the orchestrator.
 - Every pick is appended to `${XDG_STATE_HOME:-$HOME/.local/state}/pick-worker/picks.log` (UTC time, a tab, the line). `PICK_WORKER_LOG=<path>` moves it, `PICK_WORKER_LOG=off` turns it off.
 
@@ -69,14 +69,16 @@ When the tiers, the model ids or the limits change, change the table in `SKILL.m
 ## State and decisions
 
 - 2026-11-13: built on the owner's order, installed on the Mac and on the box `claudeworker` (`~/.claude/skills/pick-worker/`, the same files on both; 42 test cases pass on both). The rules `~/.claude/rules/delegation.md` (points 2, 3, 5, 6, 10) and `~/.claude/agents/codex-operator.md` (point 5) point at it. Sessions on the box use it since that day.
-- The ranking (the five score questions, the tier bounds, the model per tier, the 95 % and 80 % limits) is the orchestrator's design; the owner left it open ("rangiranje odredi sam").
-- Codex is compared with the ACTIVE Claude account only. On 2026-11-13 three of four Claude accounts stood at 100 % and the active one at 8 %, against Codex at 5 %, so picks were split about evenly. Comparing with the average of all Claude accounts was offered and the owner declined: "pick-worker onda radi good, top onda to je to tako i treba". Do not change this without his word.
+- The ranking (the five score questions, the tier bounds, the model per tier, the 80 % Fable limit) is the orchestrator's design; the owner left it open ("rangiranje odredi sam"). The Codex stop of 97 % is the owner's "2-3 %" of 2026-11-28, taken at 3 % left.
+- Until 2026-11-28 the side with the lower weekly percentage got the task (Codex against the ACTIVE Claude account only, a side at 95 % or more skipped). The owner replaced that with Codex first, see History. Claude's week no longer decides the side; it is still printed in the pick line.
 - A Codex pick runs through `codex-run` under a Claude supervisor (the main session, or a `codex-operator` on Sonnet 5.5 or Opus 5.5), not through the Codex plugin, whose forwarder does not verify results. So part of the usage of a Codex task still lands on Claude.
 - The box needed one setup step: its Codex login was not registered in Altseat, so every pick there was a Claude pick. Fixed with `altseat add personal --provider codex --primary`. A new machine needs the same.
 - On the box the Codex sandbox cannot run commands (`bwrap`, see `delegation.md` point 10a); `codex-run` uses `--sandbox danger-full-access` there by the owner's permission, and only there (`FULL_ACCESS_HOSTS`).
 - Not built: a check that a Codex pick really ran on Codex.
 
 ## History
+
+- 2026-11-28, Codex first. The owner: "ajde da poporavimo pick worker da koristi codex do 2-3% preostalog usage uvek, da ga forsira pa tek onda nase subagente" and "da iscedimo codex uvek koliko mozemo". The picker no longer balances the two subscriptions: Codex gets every task while its week is below 97 %, Claude only at 97 % or more, when the Codex numbers are unknown, or with `--claude-only`. On that day the pick log held 209 picks: 60 Codex, 149 Claude, of which 117 were `--claude-only` and 32 went to Claude because it had used less of its week. The `--claude-only` list is unchanged.
 
 - 2026-11-13, guard for delegated work. The owner: "pick-worker mora sam da se aktivira ... mora da uvek da ima context o tome da da treba da koristi pick-worker". Added `scripts/pick-guard` for PreToolUse hooks.
 

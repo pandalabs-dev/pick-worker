@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # pick-worker: choose the worker for one delegated task from a 1 to 100
-# difficulty score and the weekly usage of the active Claude account and Codex.
+# difficulty score and the weekly usage of Codex. Codex goes first: it gets
+# every task while its week is below CODEX_STOP, Claude only after that.
 # Plain bash 3.2 or later, no dependencies; runs on macOS and Linux.
 # Prints exactly one line: "<pick> | score N <tier> | <reason>".
 # Each pick is also appended to a log (see log_pick below).
@@ -9,7 +10,7 @@
 set -u
 
 STALE_MIN=30     # numbers older than this trigger one `altseat usage refresh`
-LIMIT=95         # a side at or above this weekly percentage gets no task
+CODEX_STOP=97    # Codex gets every task while its week is below this (3 % left)
 FABLE_MAX=80     # Fable 5.2 only while the fable share is below this
 EFFORT=xhigh
 
@@ -244,23 +245,16 @@ show() { if [ -n "$1" ]; then echo "$1 %"; else echo "unknown"; fi; }
 nums="claude week $(show "$claude_week"), codex week $(show "$codex_week")"
 
 # ---- side --------------------------------------------------------------------
+# Codex first. Claude's week does not decide the side; it is printed for the record.
 side=claude
 if [ -n "$claude_only" ]; then
   why="claude-only: $claude_only"
 elif [ -n "$codex_unknown_why" ]; then
   why="$nums: codex usage unknown ($codex_unknown_why), claude"
-elif [ "$codex_week" -ge "$LIMIT" ]; then
-  why="$nums: codex at $LIMIT % or more, claude"
-elif [ -z "$claude_week" ]; then
-  why="$nums: claude usage unknown, claude by default"
-elif [ "$claude_week" -ge "$LIMIT" ]; then
-  side=codex; why="$nums: claude at $LIMIT % or more, codex"
-elif [ "$codex_week" -lt "$claude_week" ]; then
-  side=codex; why="$nums: codex is behind"
-elif [ "$claude_week" -lt "$codex_week" ]; then
-  why="$nums: claude is behind"
+elif [ "$codex_week" -ge "$CODEX_STOP" ]; then
+  why="$nums: codex at $CODEX_STOP % or more, claude"
 else
-  why="$nums: tie goes to claude"
+  side=codex; why="$nums: codex first, below $CODEX_STOP %"
 fi
 
 # ---- worker ------------------------------------------------------------------

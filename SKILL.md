@@ -1,11 +1,11 @@
 ---
 name: pick-worker
-description: Load before EVERY subagent launch (an Agent tool call, a Workflow agent() call, a codex-operator task) to choose the worker. Scores the task 1 to 100, then a script picks Claude Opus 5.5, Claude Fable 5.2, Codex (gpt-6-luna, gpt-6.1-terra, gpt-6.1-sol, gpt-6-astra) or inline work from that score and the weekly usage of the active Claude account and of Codex, so both subscriptions fill at about the same pace. One pick per task; a batch of near-identical tasks gets one pick.
+description: Load before EVERY subagent launch (an Agent tool call, a Workflow agent() call, a codex-operator task) to choose the worker. Scores the task 1 to 100, then a script picks Claude Opus 5.5, Claude Fable 5.2, Codex (gpt-6-luna, gpt-6.1-terra, gpt-6.1-sol, gpt-6-astra) or inline work from that score and the weekly usage of Codex: Codex gets every task until 3 % of its week is left, Claude only after that. One pick per task; a batch of near-identical tasks gets one pick.
 ---
 
 # pick-worker
 
-Owner order of 2026-11-13: every delegated task gets a short difficulty eval, then the worker that fits the difficulty, on the side (Claude or Codex) with more weekly usage left. The ranking below is the orchestrator's design ("rangiranje odredi sam").
+Owner order of 2026-11-13: every delegated task gets a short difficulty eval, then the worker that fits the difficulty. Owner order of 2026-11-28: Codex first ("da koristi codex do 2-3% preostalog usage uvek, da ga forsira pa tek onda nase subagente"), so Codex gets every task until 3 % of its week is left and Claude subagents come only after that. The ranking below is the orchestrator's design ("rangiranje odredi sam").
 
 Use it before each subagent launch. One pick per task. A batch of near-identical tasks gets one pick for the whole batch.
 
@@ -41,7 +41,7 @@ What the script does:
 | 61 to 80 | hard | `gpt-6.1-sol` | Opus 5.5 | Opus 5.5 |
 | 81 to 100 | hardest | `gpt-6-astra` | Opus 5.5 | Fable 5.2 while fable is below 80 %, else Opus 5.5 |
 
-Codex effort is always `xhigh`. The side with the lower weekly percentage gets the task; a tie goes to Claude. Overrides, in this order: `--claude-only` gives Claude; Codex usage unknown (no `codex` binary, no Codex section in Altseat, a value shown as `--`, Codex numbers still older than 30 minutes after the refresh, or a Codex login the refresh or the list marks as not usable) gives Claude; Codex week 95 % or more gives Claude; Claude week 95 % or more gives Codex.
+Codex effort is always `xhigh`. Codex goes first: it gets every task while its week is below 97 % (3 % left), whatever Claude's week shows. Claude gets a task only in these cases, checked in this order: `--claude-only`; Codex usage unknown (no `codex` binary, no Codex section in Altseat, a value shown as `--`, Codex numbers still older than 30 minutes after the refresh, or a Codex login the refresh or the list marks as not usable); Codex week 97 % or more.
 
 ## Step 3: launch what it says
 
